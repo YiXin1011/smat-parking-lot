@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智慧停車場系統</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    input, button { padding: 0.6rem 0.9rem; font-size: 1rem; }
+    .msg { padding: 0.75rem; background: #f3f4f6; border-radius: 8px; margin-bottom: 1rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+    th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>智慧停車場系統</h1>
+  <p id="statusText">剩餘車位：3 / 3｜費率：每小時 $40（30 分鐘內以 $40 計）</p>
+
+  <div class="row">
+    <input id="plateInput" type="text" placeholder="輸入車牌，例如 ABC-1234" />
+    <button onclick="handleEntry()">車牌入場</button>
+    <button onclick="handleExit()">車牌出場結算</button>
+  </div>
+
+  <div id="messageBox" class="msg">等待操作中...</div>
+
+  <h3>目前在場車輛</h3>
+  <table>
+    <thead>
+      <tr><th>車牌</th><th>入場時間</th><th>狀態</th></tr>
+    </thead>
+    <tbody id="parkedBody"></tbody>
+  </table>
+
+  <h3>出場紀錄</h3>
+  <table>
+    <thead>
+      <tr><th>車牌</th><th>停留分鐘</th><th>金額</th></tr>
+    </thead>
+    <tbody id="historyBody"></tbody>
+  </table>
+
+  <script>
+    const CAPACITY = 3;
+    const RATE_PER_HOUR = 40;
+    const MIN_MINUTES = 30;
+
+    const parked = new Map(); // key: 正規化車牌, value: { plate, entryTime }
+    const history = [];
+
+    const normalizePlate = (p) => p.trim().toUpperCase().replaceAll("-", "");
+    const setMsg = (text) => { document.getElementById("messageBox").textContent = text; };
+
+    function render() {
+      document.getElementById("statusText").textContent =
+        `剩餘車位：${CAPACITY - parked.size} / ${CAPACITY}｜費率：每小時 $${RATE_PER_HOUR}（${MIN_MINUTES} 分鐘內以 $${RATE_PER_HOUR} 計）`;
+
+      const parkedBody = document.getElementById("parkedBody");
+      parkedBody.innerHTML = [...parked.values()].map(v =>
+        `<tr><td>${v.plate}</td><td>${new Date(v.entryTime).toLocaleString("zh-TW")}</td><td>parked</td></tr>`
+      ).join("") || `<tr><td colspan="3">目前無車輛在場</td></tr>`;
+
+      const historyBody = document.getElementById("historyBody");
+      historyBody.innerHTML = history.map(h =>
+        `<tr><td>${h.plate}</td><td>${h.minutes} 分鐘</td><td>$${h.fee}</td></tr>`
+      ).join("") || `<tr><td colspan="3">尚無出場紀錄</td></tr>`;
+    }
+
+    function handleEntry() {
+      const raw = document.getElementById("plateInput").value;
+      const key = normalizePlate(raw);
+      if (!key) return setMsg("請先輸入車牌。");
+      if (parked.has(key)) return setMsg(`阻擋重複入場：${raw.toUpperCase()} 目前已在場內。`);
+      if (parked.size >= CAPACITY) return setMsg("停車場已滿，無法入場。");
+
+      const entryTime = Date.now();
+      parked.set(key, { plate: raw.trim().toUpperCase(), entryTime });
+      setMsg(`入場成功：${raw.toUpperCase()}`);
+      render();
+    }
+
+    function handleExit() {
+      const raw = document.getElementById("plateInput").value;
+      const key = normalizePlate(raw);
+      if (!key) return setMsg("請先輸入車牌。");
+      if (!parked.has(key)) return setMsg(`阻擋出場：${raw.toUpperCase()} 不在場內。`);
+
+      const record = parked.get(key);
+      parked.delete(key);
+
+      const elapsedMs = Math.max(0, Date.now() - record.entryTime);
+      const minutes = Math.max(1, Math.ceil(elapsedMs / 60000));
+      const hours = minutes <= MIN_MINUTES ? 1 : Math.ceil(minutes / 60);
+      const fee = hours * RATE_PER_HOUR;
+
+      history.unshift({ plate: record.plate, minutes, fee });
+      setMsg(`出場結算：${record.plate} 停留 ${minutes} 分鐘，應繳 $${fee}`);
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
